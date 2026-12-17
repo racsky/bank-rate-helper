@@ -296,6 +296,9 @@ const TERMS=[
   {k:'5y',label:'5年',y:5}
 ];
 const SEEK_DATE='2026-12';
+// 种子版本号：每次修改 SEED_BANKS / SEEK_DATE / SEED_PRODUCTS 时必须 +1，
+// 老用户打开时会自动用新种子重建数据，并套回其手动校准，校准不丢失。
+const SEED_V=2;
 
 // 参考种子数据：国有大行 / 股份行 / 陕西本地行 / 民营银行
 const SEED_BANKS=[
@@ -348,14 +351,59 @@ const $=id=>document.getElementById(id);
 /* ============ 存储层 ============ */
 const Store={
   _d:null,
-  fresh(){return {v:1,banks:JSON.parse(JSON.stringify(SEED_BANKS)),fav:[],amount:100000,term:'1y',type:'normal',filter:'全部',risk:'全部',updated:Date.now()}},
+  fresh(){return {v:2,seedV:SEED_V,banks:this.buildBanks({}),overrides:{},fav:[],amount:100000,term:'1y',type:'normal',filter:'全部',risk:'全部',updated:Date.now()}},
+  // 以当前种子为底，套回用户校准，生成最终银行数据
+  buildBanks(ov){
+    const list=JSON.parse(JSON.stringify(SEED_BANKS));
+    if(!ov)return list;
+    list.forEach(b=>{
+      const o=ov[b.id];if(!o)return;
+      ['r','cd'].forEach(tbl=>{
+        if(!o[tbl])return;
+        Object.keys(o[tbl]).forEach(k=>{if(b[tbl]&&b[tbl][k]!=null)b[tbl][k]=o[tbl][k]});
+      });
+    });
+    return list;
+  },
+  // 从旧版完整 banks 快照中提取用户校准（与种子不同的项）
+  extractOverrides(savedBanks){
+    const ov={};
+    (savedBanks||[]).forEach(b=>{
+      const seed=SEED_BANKS.find(s=>s.id===b.id);if(!seed)return;
+      const o={};
+      ['r','cd'].forEach(tbl=>{
+        if(!b[tbl]||!seed[tbl])return;
+        Object.keys(b[tbl]).forEach(k=>{
+          if(seed[tbl][k]!=null && Number(b[tbl][k])!==Number(seed[tbl][k])){
+            (o[tbl]||(o[tbl]={}))[k]=b[tbl][k];
+          }
+        });
+      });
+      if(Object.keys(o).length)ov[b.id]=o;
+    });
+    return ov;
+  },
   load(){
     if(this._d)return this._d;
     try{
       const raw=localStorage.getItem(KEY);
-      const d=raw?JSON.parse(raw):this.fresh();
-      this._d=(!d.v||d.v<1)?this.migrate(d):Object.assign(this.fresh(),d);
-      if(!Array.isArray(this._d.banks)||!this._d.banks.length)this._d.banks=JSON.parse(JSON.stringify(SEED_BANKS));
+      if(!raw){this._d=this.fresh();return this._d;}
+      const d=JSON.parse(raw);
+      if(!d.v||d.v<2){
+        // v1 老数据：整份 banks 快照 → 提取校准 → 用新种子重建
+        const ov=this.extractOverrides(d.banks);
+        const n=this.fresh();
+        this._d=Object.assign(n,d,{v:2,seedV:SEED_V,overrides:ov,banks:this.buildBanks(ov)});
+      }else{
+        this._d=Object.assign(this.fresh(),d);
+        // 种子版本落后：以新种子重建，套回校准，校准不丢
+        if(!this._d.seedV||this._d.seedV<SEED_V){
+          this._d.banks=this.buildBanks(this._d.overrides||{});
+          this._d.seedV=SEED_V;
+        }
+      }
+      if(!this._d.overrides)this._d.overrides={};
+      if(!Array.isArray(this._d.banks)||!this._d.banks.length)this._d.banks=this.buildBanks(this._d.overrides);
     }catch(e){this._d=this.fresh()}
     return this._d;
   },
@@ -363,11 +411,16 @@ const Store={
   save(){try{localStorage.setItem(KEY,JSON.stringify(this._d))}catch(e){}},
   bank(id){return this.load().banks.find(b=>b.id===id)},
   setRate(id,type,term,v){
-    const b=this.bank(id);if(!b)return;
-    const tbl=type==='cd'?(b.cd||(b.cd={})):b.r;
-    tbl[term]=v;this.load().updated=Date.now();this.save();
+    const d=this.load();
+    const tbl=type==='cd'?'cd':'r';
+    if(!d.overrides)d.overrides={};
+    if(!d.overrides[id])d.overrides[id]={};
+    if(!d.overrides[id][tbl])d.overrides[id][tbl]={};
+    d.overrides[id][tbl][term]=Number(v);
+    d.banks=this.buildBanks(d.overrides);   // 同步派生数据
+    d.updated=Date.now();this.save();
   },
-  reset(){this.load().banks=JSON.parse(JSON.stringify(SEED_BANKS));this.load().updated=Date.now();this.save()},
+  reset(){const d=this.load();d.overrides={};d.banks=this.buildBanks({});d.updated=Date.now();this.save()},
   toggleFav(id){
     const f=this.load().fav,i=f.indexOf(id);
     if(i>=0)f.splice(i,1);else f.push(id);
@@ -578,8 +631,9 @@ function openSheet(id){$('sheetMask').classList.add('on');$(id).classList.add('o
 function closeSheet(){$('sheetMask').classList.remove('on');document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on'))}
 function renderAll(){renderParams();renderHero();renderFilters();renderBankList();renderFavBox();renderPolicy()}
 function renderMeta(){
-  const t=Store.load().updated;
-  $('updateTime').textContent='参考值 '+SEEK_DATE+' · 本机校准 '+new Date(t).toLocaleDateString('zh-CN');
+  const d=Store.load(),t=d.updated;
+  const nCal=Object.keys(d.overrides||{}).length;
+  $('updateTime').textContent='种子 '+SEEK_DATE+' v'+(d.seedV||SEED_V)+' · 本机校准'+(nCal?' '+nCal+'家':'无');
   $('srcPill').textContent='参考数据';
 }
 
@@ -614,8 +668,11 @@ $('importBtn').onclick=()=>{$('importWrap').style.display='block'};
 $('doImport').onclick=()=>{
   try{
     const d=JSON.parse($('importText').value);
-    if(!d.banks)throw 0;
-    Store._d=Object.assign(Store.fresh(),d);Store.save();
+    if(!d.overrides&&!d.banks)throw 0;
+    // 兼容旧版备份：若无 overrides 则从 banks 提取
+    const ov=d.overrides||Store.extractOverrides(d.banks);
+    Store._d=Object.assign(Store.fresh(),d,{v:2,seedV:SEED_V,overrides:ov,banks:Store.buildBanks(ov)});
+    Store.save();
     closeSheet();renderMeta();renderAll();toast('数据已导入');
   }catch(e){toast('导入失败：格式不正确')}
 };
