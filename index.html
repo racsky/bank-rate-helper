@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#123A63">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="利率助手">
+<link rel="manifest" href="manifest.webmanifest">
+<title>存款利率助手 · 一眼看清哪家银行更划算</title>
+<style>
+:root{
+  --bg:#F4F6F8;--card:#FFF;--ink:#1B2430;--sub:#6B7684;--line:#E6EAF0;
+  --brand:#185FA5;--brand-d:#123A63;--brand-l:#E6F1FB;
+  --up:#D92F2F;--up-bg:#FCEBEB;--down:#0F8A5F;--down-bg:#E4F5EE;
+  --warn:#B26A00;--warn-bg:#FFF4E0;--star:#F0A93B;
+  --radius:14px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:#E9EDF2;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);overscroll-behavior-y:contain}
+.app{max-width:430px;margin:0 auto;min-height:100vh;background:var(--bg);position:relative;padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+header{background:var(--brand-d);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 14px;position:sticky;top:0;z-index:20}
+.hd-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hd-title{font-size:18px;font-weight:600;letter-spacing:.5px}
+.hd-sub{font-size:10px;color:#A9C6E4;margin-top:2px}
+.hd-right{display:flex;align-items:center;gap:6px}
+.pill{font-size:10px;color:#BBD6EF;border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:4px 8px;white-space:nowrap}
+.hd-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;font-size:10px;color:#A9C6E4}
+.hd-meta .src{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini{border:1px solid rgba(255,255,255,.28);background:transparent;color:#fff;border-radius:20px;padding:5px 10px;font-size:11px;cursor:pointer;white-space:nowrap}
+.mini:active{background:rgba(255,255,255,.14)}
+main{padding:12px 14px 0}
+section{display:none}
+section.active{display:block;animation:fade .22s ease}
+@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:15px;margin-bottom:12px}
+.card-t{font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px}
+.card-t .hint{font-size:10px;color:var(--sub);font-weight:400;text-align:right}
+.hero{background:#123A63;border-color:#123A63;color:#fff;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;width:150px;height:150px;border:1px solid rgba(255,255,255,.1);border-radius:50%;right:-55px;top:-55px}
+.hero .label{font-size:11px;color:#9FC3E6;letter-spacing:1px}
+.hero .big{font-size:25px;font-weight:600;margin:8px 0 6px;line-height:1.25}
+.hero .desc{font-size:12px;color:#BDD5EB;line-height:1.6}
+.hero .save{display:flex;align-items:baseline;gap:6px;margin-top:13px;padding-top:12px;border-top:1px solid rgba(255,255,255,.16)}
+.hero .save b{font-size:21px;font-weight:600}
+.hero .save span{font-size:11px;color:#BDD5EB}
+.hero .rk{display:inline-block;font-size:11px;background:#2E7BC0;border-radius:6px;padding:3px 8px;margin-bottom:6px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{border:1px solid var(--line);background:#fff;color:var(--sub);border-radius:9px;padding:7px 11px;font-size:12px;cursor:pointer;font-family:inherit}
+.seg button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.seg.sm button{padding:6px 9px;font-size:11px}
+.form-row{margin-top:11px}
+.form-row label{display:block;font-size:10px;color:var(--sub);margin-bottom:5px}
+input[type=number],input[type=text]{width:100%;border:1px solid var(--line);border-radius:9px;padding:9px;font-size:13px;background:#fff;color:var(--ink);outline:none;font-family:inherit}
+input:focus{border-color:var(--brand)}
+.amt-wrap{position:relative}
+.amt-wrap span{position:absolute;right:11px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--sub)}
+input.amt{padding-right:34px;font-size:16px;font-weight:600}
+.tip{font-size:10px;color:var(--sub);line-height:1.6;margin-top:9px}
+.bank{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.bank:last-child{border-bottom:0}
+.rank{width:20px;text-align:center;font-size:12px;font-weight:600;color:var(--sub);flex:none}
+.rank.top{color:var(--star)}
+.logo{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;flex:none}
+.binfo{flex:1;min-width:0}
+.binfo .nm{font-size:13px;font-weight:600;display:flex;align-items:center;gap:5px}
+.binfo .sb{font-size:10px;color:var(--sub);margin-top:3px}
+.binfo .tagx{font-size:9px;color:var(--sub);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-weight:400}
+.brate{text-align:right;flex:none}
+.brate .rv{font-size:17px;font-weight:600;letter-spacing:-.4px}
+.brate .rv small{font-size:10px;font-weight:400;color:var(--sub)}
+.brate .ei{font-size:10px;color:var(--down);margin-top:2px}
+.star{border:0;background:transparent;font-size:16px;color:#CDD4DC;cursor:pointer;padding:2px 0 2px 4px;flex:none;line-height:1}
+.star.on{color:var(--star)}
+.filters{display:flex;gap:6px;margin-bottom:4px;overflow-x:auto;padding-bottom:2px}
+.filters button{border:1px solid var(--line);background:#fff;color:var(--sub);border-radius:20px;padding:5px 11px;font-size:11px;cursor:pointer;white-space:nowrap;flex:none}
+.filters button.on{background:var(--brand-l);color:var(--brand);border-color:#B5D4F4}
+.note{font-size:10px;color:var(--sub);line-height:1.6;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.warnbox{font-size:10px;color:var(--warn);background:var(--warn-bg);border-radius:9px;padding:9px 11px;line-height:1.6;margin-bottom:12px}
+.empty{text-align:center;color:var(--sub);font-size:12px;padding:20px 0}
+.faq{border-bottom:1px solid var(--line);padding:11px 0}
+.faq:last-child{border-bottom:0}
+.faq .q{font-size:12px;font-weight:600;display:flex;gap:7px;align-items:flex-start}
+.faq .q i{font-style:normal;color:var(--brand);font-weight:700}
+.faq .a{font-size:11px;color:var(--sub);line-height:1.7;margin-top:6px;padding-left:19px}
+.rtag{font-size:9px;border-radius:5px;padding:1px 5px;font-weight:600;flex:none}
+.rtag.r1{background:#E4F5EE;color:#0F8A5F}.rtag.r2{background:#E6F1FB;color:#185FA5}.rtag.r3{background:#FFF4E0;color:#B26A00}.rtag.r4,.rtag.r5{background:#FCEBEB;color:#D92F2F}
+.prod{border-bottom:1px solid var(--line);padding:11px 0}
+.prod:last-child{border-bottom:0}
+.prod .p1{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.prod .pn{font-size:12px;font-weight:600}
+.prod .pb{font-size:10px;color:var(--sub);margin-top:3px}
+.prod .py{text-align:right;flex:none}
+.prod .py b{font-size:14px;color:var(--up)}
+.prod .py span{font-size:9px;color:var(--sub);display:block}
+.prod .pmeta{display:flex;gap:8px;margin-top:7px;font-size:10px;color:var(--sub);flex-wrap:wrap}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;text-align:center}
+.sum div{background:#F5F8FB;border-radius:10px;padding:11px 3px}
+.sum b{display:block;font-size:16px;font-weight:600;color:var(--brand-d)}
+.sum span{font-size:10px;color:var(--sub)}
+.tabbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:30}
+.tabbar button{flex:1;border:0;background:transparent;padding:9px 0 8px;font-size:11px;color:var(--sub);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px}
+.tabbar button.on{color:var(--brand);font-weight:600}
+.ic{width:19px;height:19px;display:block}
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:rgba(27,36,48,.92);color:#fff;font-size:12px;padding:9px 15px;border-radius:20px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:80;white-space:nowrap;max-width:85vw;overflow:hidden;text-overflow:ellipsis}
+.toast.show{opacity:1}
+.sheet-mask{position:fixed;inset:0;background:rgba(16,24,36,.42);z-index:60;opacity:0;pointer-events:none;transition:opacity .22s}
+.sheet-mask.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:50%;bottom:0;transform:translateX(-50%) translateY(105%);width:100%;max-width:430px;background:#fff;border-radius:18px 18px 0 0;z-index:61;transition:transform .26s cubic-bezier(.2,.8,.2,1);max-height:86vh;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+.sheet.on{transform:translateX(-50%) translateY(0)}
+.sheet-hd{padding:16px 18px 12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.sheet-hd b{font-size:15px}
+.sheet-hd .sb{font-size:10px;color:var(--sub);margin-top:4px}
+.sheet-close{border:0;background:#F2F4F7;color:var(--sub);width:26px;height:26px;border-radius:50%;font-size:17px;line-height:1;cursor:pointer;flex:none}
+.sheet-body{padding:14px 18px 22px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.btn{width:100%;margin-top:13px;background:var(--brand);color:#fff;border:0;border-radius:9px;padding:11px;font-size:13px;font-weight:600;cursor:pointer}
+.btn:active{background:#124E8A}
+.btn.ghost{background:transparent;color:var(--sub);border:1px solid var(--line);font-weight:400;margin-top:8px}
+.citem{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.citem label{font-size:11px;color:var(--sub);width:52px;flex:none}
+.citem input{flex:1}
+.citem .u{font-size:11px;color:var(--sub);width:14px}
+.icband{display:flex;gap:8px;align-items:center;font-size:10px;color:var(--sub);margin-bottom:12px}
+.icband b{color:var(--ink);font-size:12px}
+.compare .row{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.compare .row .nm{font-size:11px;width:70px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.compare .bar{flex:1;height:16px;background:#EEF2F6;border-radius:5px;overflow:hidden}
+.compare .bar i{display:block;height:100%;background:linear-gradient(90deg,#2E7BC0,#185FA5);border-radius:5px}
+.compare .row .vl{font-size:11px;font-weight:600;width:46px;text-align:right;flex:none}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="hd-top">
+    <div><div class="hd-title">存款利率助手</div><div class="hd-sub">哪家银行更划算，一眼看清</div></div>
+    <div class="hd-right">
+      <span class="pill" id="srcPill">参考数据</span>
+    </div>
+  </div>
+  <div class="hd-meta">
+    <span class="src" id="updateTime">数据载入了…</span>
+    <button class="mini" id="setBtn">数据设置</button>
+  </div>
+</header>
+
+<div class="warnbox" style="margin:12px 14px 0">利率为整理参考值，非实时、以银行官方最新挂牌为准。到店办理前请用「数据设置」校准，避免过时信息影响决策。</div>
+
+<main>
+<section id="tab-deposit" class="active">
+  <div class="card hero">
+    <div class="label">当前最优选择</div>
+    <span class="rk" id="heroRank">--</span>
+    <div class="big" id="heroBig">正在计算…</div>
+    <div class="desc" id="heroDesc">按你填写的金额与存期估算</div>
+    <div class="save"><b id="heroInterest">0.00</b><span>元 · 到期预估利息（税前）</span></div>
+  </div>
+
+  <div class="card">
+    <div class="card-t">计算参数 <span class="hint">改参数，推荐实时更新</span></div>
+    <div class="form-row">
+      <label>存入金额（元）</label>
+      <div class="amt-wrap"><input class="amt" type="number" id="fAmount" min="0" step="1000" inputmode="numeric"><span>元</span></div>
+    </div>
+    <div class="form-row">
+      <label>存期</label>
+      <div class="seg sm" id="termSeg"></div>
+    </div>
+    <div class="form-row">
+      <label>存款类型</label>
+      <div class="seg sm" id="typeSeg">
+        <button data-t="normal" class="on">普通定存</button>
+        <button data-t="cd">大额存单（20万起）</button>
+      </div>
+    </div>
+    <div class="tip" id="calcTip"></div>
+    <div class="warnbox" id="insuranceTip" style="display:none;margin-top:10px;margin-bottom:0"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-t">提前支取测算 <span class="hint">未满存期取出，按活期算</span></div>
+    <div class="form-row">
+      <label>已经存了几个月（未满存期提前取）</label>
+      <div class="amt-wrap"><input class="amt" type="number" id="fMonths" min="0" step="1" inputmode="numeric" value="6"><span>月</span></div>
+    </div>
+    <div id="earlyResult" style="margin-top:12px"></div>
+    <div class="note">银行通常规定：定期提前支取，支取部分按支取当日活期利率计息，利息会大幅缩水。此处按活期 0.05% 参考估算，实际以银行为准。</div>
+  </div>
+
+  <div class="card">
+    <div class="card-t">银行利率排行 <span class="hint" id="rankHint">按到期利息排序</span></div>
+    <div class="filters" id="bankFilter"></div>
+    <div id="bankList"></div>
+    <div class="note">点右侧利率可直接校准该行数据；点星标加入对比。利息 = 本金 × 年利率 × 存期（单利估算，实际计息以银行为准）。</div>
+  </div>
+
+  <div class="card">
+    <div class="card-t">收藏对比 <span class="hint" id="favCount">0 家</span></div>
+    <div id="favBox"></div>
+  </div>
+</section>
+
+<section id="tab-finance">
+  <div class="warnbox">理财已净值化：展示的「业绩比较基准」不是承诺收益，理财不保本、不纳入存款保险。风险等级越高波动越大，购买前请阅读产品说明书。</div>
+  <div class="card">
+    <div class="card-t">银行理财产品 <span class="hint">示例清单 · 以银行App为准</span></div>
+    <div class="filters" id="riskFilter"></div>
+    <div id="prodList"></div>
+  </div>
+  <div class="card">
+    <div class="card-t">风险等级速查</div>
+    <div class="faq">
+      <div class="q"><span class="rtag r1">R1</span> 谨慎型</div><div class="a">低风险，多为现金管理类，本金相对稳健，收益波动小。</div>
+    </div>
+    <div class="faq">
+      <div class="q"><span class="rtag r2">R2</span> 稳健型</div><div class="a">中低风险，以固收类为主，适合大多数稳健投资者。</div>
+    </div>
+    <div class="faq">
+      <div class="q"><span class="rtag r3">R3</span> 平衡型</div><div class="a">中等风险，含部分权益，收益与波动都更高。</div>
+    </div>
+    <div class="faq">
+      <div class="q"><span class="rtag r4">R4 / R5</span> 进取型</div><div class="a">中高到高风险，可能本金大幅波动，需风险承受能力匹配。</div>
+    </div>
+  </div>
+</section>
+
+<section id="tab-policy">
+  <div class="card">
+    <div class="card-t">我的对比 <span class="hint">已收藏银行</span></div>
+    <div class="sum">
+      <div><b id="sumTop">--</b><span>最高利率(%)</span></div>
+      <div><b id="sumGap">--</b><span>与最低相差</span></div>
+      <div><b id="sumN">0</b><span>对比银行数</span></div>
+    </div>
+    <div class="compare" id="cmpBox" style="margin-top:14px"></div>
+  </div>
+  <div class="card">
+    <div class="card-t">存款必知政策 <span class="hint">常见问题</span></div>
+    <div id="faqList"></div>
+  </div>
+  <div class="card">
+    <div class="card-t">数据与免责</div>
+    <div class="note" style="border:0;padding:0;margin:0">
+      本工具数据为整理参考值，来源为公开渠道的挂牌信息示例，未与银行实时同步，可能已过时。所有利率、利息、收益均为估算，不构成任何投资或存款建议。实际产品、利率、起存门槛、计息规则以办理网点及银行官方渠道为准。存款受《存款保险条例》保障，50万元以内本息全额偿付；理财不受存款保险保护。
+    </div>
+  </div>
+</section>
+</main>
+
+<nav class="tabbar">
+  <button data-tab="deposit" class="on"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>存款</button>
+  <button data-tab="finance"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l5-5 4 3 8-9"/><path d="M15 6h5v5"/></svg>理财</button>
+  <button data-tab="policy"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>政策</button>
+</nav>
+<div class="toast" id="toast"></div>
+<div class="sheet-mask" id="sheetMask"></div>
+
+<div class="sheet" id="setSheet">
+  <div class="sheet-hd">
+    <div><b>数据设置</b><div class="sb">校准利率 / 备份数据</div></div>
+    <button class="sheet-close" data-close>×</button>
+  </div>
+  <div class="sheet-body">
+    <div class="note" style="border:0;padding:0;margin:0 0 14px">到网点或用银行App查到最新利率后，在下方逐行修改。留空表示不修改。修改后自动保存到本机。</div>
+    <div id="calibList"></div>
+    <button class="btn" id="saveCalib">保存校准</button>
+    <button class="btn ghost" id="resetCalib">全部恢复参考值</button>
+    <div class="card-t" style="margin-top:20px">备份与恢复</div>
+    <button class="btn ghost" id="exportBtn">导出数据（复制文本）</button>
+    <button class="btn ghost" id="importBtn">导入数据</button>
+    <div id="importWrap" style="display:none;margin-top:10px">
+      <textarea id="importText" rows="5" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:9px;font-size:11px;font-family:inherit"></textarea>
+      <button class="btn" id="doImport">确认导入</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="editSheet">
+  <div class="sheet-hd">
+    <div><b id="editTitle">校准利率</b><div class="sb">填入各行年利率（%），留空不改</div></div>
+    <button class="sheet-close" data-close>×</button>
+  </div>
+  <div class="sheet-body" id="editBody"></div>
+</div>
+</div>
+
+<script>
+/* ============ 数据层 ============ */
+const TERMS=[
+  {k:'3m',label:'3个月',y:0.25},
+  {k:'6m',label:'6个月',y:0.5},
+  {k:'1y',label:'1年',y:1},
+  {k:'2y',label:'2年',y:2},
+  {k:'3y',label:'3年',y:3},
+  {k:'5y',label:'5年',y:5}
+];
+const SEEK_DATE='2026-12';
+
+// 参考种子数据：国有大行 / 股份行 / 陕西本地行 / 民营银行
+const SEED_BANKS=[
+  {id:'icbc',n:'工商银行',t:'国有',c:'#D0021B',r:{'3m':0.65,'6m':0.85,'1y':0.95,'2y':1.05,'3y':1.25,'5y':1.30},cd:{'3m':0.80,'6m':1.00,'1y':1.15,'2y':1.25,'3y':1.40,'5y':1.45}},
+  {id:'abcc',n:'农业银行',t:'国有',c:'#009944',r:{'3m':0.65,'6m':0.85,'1y':0.95,'2y':1.05,'3y':1.25,'5y':1.30},cd:{'3m':0.80,'6m':1.00,'1y':1.15,'2y':1.25,'3y':1.40,'5y':1.45}},
+  {id:'boc',n:'中国银行',t:'国有',c:'#C8102E',r:{'3m':0.65,'6m':0.85,'1y':0.95,'2y':1.05,'3y':1.25,'5y':1.30},cd:{'3m':0.80,'6m':1.00,'1y':1.15,'2y':1.25,'3y':1.40,'5y':1.45}},
+  {id:'ccb',n:'建设银行',t:'国有',c:'#005BAC',r:{'3m':0.65,'6m':0.85,'1y':0.95,'2y':1.05,'3y':1.25,'5y':1.30},cd:{'3m':0.80,'6m':1.00,'1y':1.15,'2y':1.25,'3y':1.40,'5y':1.45}},
+  {id:'bocom',n:'交通银行',t:'国有',c:'#0066B3',r:{'3m':0.65,'6m':0.85,'1y':0.95,'2y':1.05,'3y':1.25,'5y':1.30},cd:{'3m':0.80,'6m':1.00,'1y':1.15,'2y':1.25,'3y':1.40,'5y':1.45}},
+  {id:'psbc',n:'邮储银行',t:'国有',c:'#00843D',r:{'3m':0.66,'6m':0.86,'1y':0.98,'2y':1.08,'3y':1.28,'5y':1.32},cd:{'3m':0.82,'6m':1.02,'1y':1.18,'2y':1.28,'3y':1.43,'5y':1.48}},
+  {id:'cmb',n:'招商银行',t:'股份',c:'#E60012',r:{'3m':0.70,'6m':0.90,'1y':1.10,'2y':1.20,'3y':1.40,'5y':1.40},cd:{'3m':0.85,'6m':1.05,'1y':1.30,'2y':1.40,'3y':1.55,'5y':1.55}},
+  {id:'spdb',n:'浦发银行',t:'股份',c:'#003F87',r:{'3m':0.70,'6m':0.90,'1y':1.15,'2y':1.25,'3y':1.45,'5y':1.45},cd:{'3m':0.85,'6m':1.05,'1y':1.35,'2y':1.45,'3y':1.60,'5y':1.60}},
+  {id:'citic',n:'中信银行',t:'股份',c:'#E60012',r:{'3m':0.70,'6m':0.90,'1y':1.15,'2y':1.25,'3y':1.45,'5y':1.45},cd:{'3m':0.85,'6m':1.05,'1y':1.35,'2y':1.45,'3y':1.60,'5y':1.60}},
+  {id:'ceb',n:'光大银行',t:'股份',c:'#8E1B33',r:{'3m':0.70,'6m':0.90,'1y':1.15,'2y':1.25,'3y':1.45,'5y':1.45},cd:{'3m':0.85,'6m':1.05,'1y':1.35,'2y':1.45,'3y':1.60,'5y':1.60}},
+  {id:'hxb',n:'华夏银行',t:'股份',c:'#C8102E',r:{'3m':0.72,'6m':0.92,'1y':1.18,'2y':1.28,'3y':1.48,'5y':1.48},cd:{'3m':0.88,'6m':1.08,'1y':1.38,'2y':1.48,'3y':1.62,'5y':1.62}},
+  {id:'cmbc',n:'民生银行',t:'股份',c:'#009639',r:{'3m':0.72,'6m':0.92,'1y':1.18,'2y':1.28,'3y':1.48,'5y':1.48},cd:{'3m':0.88,'6m':1.08,'1y':1.38,'2y':1.48,'3y':1.62,'5y':1.62}},
+  {id:'cib',n:'兴业银行',t:'股份',c:'#005CA9',r:{'3m':0.72,'6m':0.92,'1y':1.20,'2y':1.30,'3y':1.50,'5y':1.50},cd:{'3m':0.88,'6m':1.08,'1y':1.40,'2y':1.50,'3y':1.65,'5y':1.65}},
+  {id:'pab',n:'平安银行',t:'股份',c:'#FF8200',r:{'3m':0.72,'6m':0.92,'1y':1.20,'2y':1.30,'3y':1.50,'5y':1.50},cd:{'3m':0.88,'6m':1.08,'1y':1.40,'2y':1.50,'3y':1.65,'5y':1.65}},
+  {id:'czbank',n:'浙商银行',t:'股份',c:'#005BAC',r:{'3m':0.75,'6m':0.95,'1y':1.25,'2y':1.35,'3y':1.55,'5y':1.55},cd:{'3m':0.90,'6m':1.10,'1y':1.45,'2y':1.55,'3y':1.70,'5y':1.70}},
+  {id:'chang_an',n:'长安银行',t:'本地',c:'#C8102E',r:{'3m':0.90,'6m':1.15,'1y':1.45,'2y':1.60,'3y':1.90,'5y':1.95},cd:{'3m':1.05,'6m':1.30,'1y':1.65,'2y':1.80,'3y':2.10,'5y':2.15}},
+  {id:'xabank',n:'西安银行',t:'本地',c:'#005BAC',r:{'3m':0.88,'6m':1.12,'1y':1.40,'2y':1.55,'3y':1.85,'5y':1.90},cd:{'3m':1.02,'6m':1.28,'1y':1.60,'2y':1.75,'3y':2.05,'5y':2.10}},
+  {id:'qinnong',n:'秦农银行',t:'本地',c:'#009639',r:{'3m':0.95,'6m':1.20,'1y':1.50,'2y':1.65,'3y':2.00,'5y':2.05},cd:{'3m':1.10,'6m':1.35,'1y':1.70,'2y':1.85,'3y':2.20,'5y':2.25}},
+  {id:'sxrc',n:'陕西信合',t:'本地',c:'#E60012',r:{'3m':0.95,'6m':1.20,'1y':1.55,'2y':1.70,'3y':2.05,'5y':2.10},cd:{'3m':1.10,'6m':1.35,'1y':1.75,'2y':1.90,'3y':2.25,'5y':2.30}},
+  {id:'webank',n:'微众银行',t:'民营',c:'#2E7BC0',r:{'3m':1.00,'6m':1.30,'1y':1.70,'2y':1.90,'3y':2.40,'5y':2.40},cd:{'3m':1.15,'6m':1.45,'1y':1.85,'2y':2.05,'3y':2.50,'5y':2.50}},
+  {id:'mybank',n:'网商银行',t:'民营',c:'#1677FF',r:{'3m':1.00,'6m':1.30,'1y':1.70,'2y':1.90,'3y':2.40,'5y':2.40},cd:{'3m':1.15,'6m':1.45,'1y':1.85,'2y':2.05,'3y':2.50,'5y':2.50}},
+  {id:'zhongbang',n:'众邦银行',t:'民营',c:'#8E44AD',r:{'3m':1.05,'6m':1.35,'1y':1.80,'2y':2.00,'3y':2.50,'5y':2.50},cd:{'3m':1.20,'6m':1.50,'1y':1.95,'2y':2.15,'3y':2.60,'5y':2.60}}
+];
+
+const SEED_PRODUCTS=[
+  {n:'招睿金鼎·稳健1号',b:'招银理财/招商银行',risk:2,y:'2.60%~3.20%',term:'1年',min:'1元',type:'固收+'},
+  {n:'稳利恒盈·90天',b:'兴银理财/兴业银行',risk:2,y:'2.40%~3.00%',term:'90天',min:'1元',type:'固收类'},
+  {n:'添利宝·现金管理',b:'工银理财/工商银行',risk:1,y:'1.80%~2.40%',term:'T+0',min:'1元',type:'现金管理'},
+  {n:'天天成长·现金宝',b:'长安银行代销',risk:1,y:'1.70%~2.20%',term:'T+0',min:'1元',type:'现金管理'},
+  {n:'睿智·平衡混合',b:'中信理财/中信银行',risk:3,y:'3.00%~4.50%',term:'2年',min:'1万元',type:'混合类'},
+  {n:'农银成长·权益精选',b:'农银理财/农业银行',risk:4,y:'4.00%~7.00%',term:'3年',min:'1万元',type:'权益类'},
+  {n:'结构性存款·看涨黄金',b:'交通银行',risk:1,y:'1.50%~3.50%(浮动)',term:'6个月',min:'1万元',type:'结构性存款(保本浮动)'}
+];
+
+const FAQS=[
+  {q:'存款保险能保多少钱？',a:'同一个存款人在同一家银行（含各网点）的本息合计，50万元以内全额偿付，超出部分依法从存款保险基金受偿。理财、基金、保险不在存款保险范围内。'},
+  {q:'定期提前支取怎么算利息？',a:'提前支取部分通常按支取当日的活期利率计息，会损失大部分利息；部分银行支持靠档计息或可转让大额存单，办理前先问清规则。'},
+  {q:'大额存单有什么门槛和优势？',a:'一般20万元起存，利率通常高于同期普通定存，部分可转让、可质押。同样受存款保险保护，注意起存金额与发行额度。'},
+  {q:'存款和理财最核心的区别？',a:'存款保本保息、受存款保险保障、利率固定；理财不保本、收益浮动、不纳入存款保险。追求安全优先存款，能承受波动再考虑理财。'},
+  {q:'为什么各家银行利率不一样？',a:'中小银行、本地银行、民营银行为吸引存款，利率往往高于国有大行；期限越长通常利率越高。利率还会随货币政策和市场变化调整。'},
+  {q:'挂牌利率和实际利率有差别吗？',a:'挂牌利率是基准，网点常按客户资金量、活动、地区给出执行利率，可能更高。列表为参考挂牌值，实际以网点为准，务必现场确认。'}
+];
+
+const KEY='bankRateHelper';
+const $=id=>document.getElementById(id);
+
+/* ============ 存储层 ============ */
+const Store={
+  _d:null,
+  fresh(){return {v:1,banks:JSON.parse(JSON.stringify(SEED_BANKS)),fav:[],amount:100000,term:'1y',type:'normal',filter:'全部',risk:'全部',updated:Date.now()}},
+  load(){
+    if(this._d)return this._d;
+    try{
+      const raw=localStorage.getItem(KEY);
+      const d=raw?JSON.parse(raw):this.fresh();
+      this._d=(!d.v||d.v<1)?this.migrate(d):Object.assign(this.fresh(),d);
+      if(!Array.isArray(this._d.banks)||!this._d.banks.length)this._d.banks=JSON.parse(JSON.stringify(SEED_BANKS));
+    }catch(e){this._d=this.fresh()}
+    return this._d;
+  },
+  migrate(o){const n=this.fresh();return Object.assign(n,o||{})},
+  save(){try{localStorage.setItem(KEY,JSON.stringify(this._d))}catch(e){}},
+  bank(id){return this.load().banks.find(b=>b.id===id)},
+  setRate(id,type,term,v){
+    const b=this.bank(id);if(!b)return;
+    const tbl=type==='cd'?(b.cd||(b.cd={})):b.r;
+    tbl[term]=v;this.load().updated=Date.now();this.save();
+  },
+  reset(){this.load().banks=JSON.parse(JSON.stringify(SEED_BANKS));this.load().updated=Date.now();this.save()},
+  toggleFav(id){
+    const f=this.load().fav,i=f.indexOf(id);
+    if(i>=0)f.splice(i,1);else f.push(id);
+    this.save();return i<0;
+  },
+  isFav(id){return this.load().fav.indexOf(id)>=0},
+  set(k,v){this.load()[k]=v;this.save()}
+};
+
+/* ============ 状态与工具 ============ */
+const S={editId:null,editType:'normal'};
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),1800)}
+function fmt(n){return Number(n||0).toLocaleString('zh-CN',{maximumFractionDigits:0})}
+function money(n){return Number(n||0).toFixed(2)}
+function curAmount(){return Number(Store.load().amount)||0}
+function curTerm(){return TERMS.find(t=>t.k===Store.load().term)||TERMS[2]}
+function curType(){return Store.load().type}
+function rateOf(b){const t=curTerm().k;return curType()==='cd'?(b.cd&&b.cd[t]!=null?b.cd[t]:null):(b.r[t]!=null?b.r[t]:null)}
+function interestOf(b){const r=rateOf(b);if(r==null)return null;return curAmount()*r/100*curTerm().y}
+function shortName(n){return n.replace('银行','').slice(0,4)}
+
+/* ============ 渲染：存款 ============ */
+function renderParams(){
+  const d=Store.load();
+  $('fAmount').value=d.amount;
+  $('termSeg').innerHTML=TERMS.map(t=>`<button data-k="${t.k}" class="${t.k===d.term?'on':''}">${t.label}</button>`).join('');
+  $('termSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{Store.set('term',b.dataset.k);renderAll()});
+  $('typeSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    if(b.dataset.t==='cd'&&curAmount()<200000){toast('大额存单一般需20万元起存');return}
+    Store.set('type',b.dataset.t);renderAll();
+  });
+  $('typeSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===d.type));
+  const cd=d.type==='cd';
+  $('calcTip').textContent=cd
+    ?'大额存单：20万元起存，利率通常高于普通定存，部分可转让。已按当前金额筛选可存银行。'
+    :'普通整存整取：单利估算，到期一次性还本付息。中小银行利率普遍高于国有大行。';
+  // 存款保险提示：单家本息超 50 万
+  const ins=$('insuranceTip');
+  if(curAmount()>500000){
+    ins.style.display='block';
+    ins.innerHTML='<b>存款保险提示：</b>单家银行存款本息合计 50 万元内全额受偿。当前金额已超 50 万，建议拆分存到多家银行，每家控制在 50 万以内。';
+  }else{
+    ins.style.display='none';
+  }
+  renderEarly();
+}
+
+const DEMAND_RATE=0.05; // 活期参考年利率 %
+function renderEarly(){
+  const box=$('earlyResult');if(!box)return;
+  const list=filteredBanks();
+  if(!list.length){box.innerHTML='<div class="empty">暂无可比银行数据</div>';return}
+  const b=list[0];                       // 当前最优银行
+  const r=rateOf(b),full=interestOf(b);  // 到期利息
+  const maxM=Math.round(curTerm().y*12);
+  let months=parseInt($('fMonths').value,10);
+  if(isNaN(months)||months<0)months=0;
+  if(months>maxM)months=maxM;
+  const early=curAmount()*DEMAND_RATE/100*(months/12);
+  const lost=Math.max(full-early,0);
+  const pct=full>0?(lost/full*100):0;
+  box.innerHTML=`
+    <div class="sum" style="grid-template-columns:1fr 1fr 1fr">
+      <div><b style="color:var(--ink)">${fmt(full)}</b><span>存满到期利息</span></div>
+      <div><b style="color:var(--down)">${fmt(early)}</b><span>第${months}月提前取</span></div>
+      <div><b style="color:var(--up)">-${fmt(lost)}</b><span>少拿(约${pct.toFixed(0)}%)</span></div>
+    </div>
+    <div class="note" style="border:0;padding:0">以 ${b.n} ${money(r)}% 存 ${curTerm().label}（${maxM}个月）估算，按活期 ${DEMAND_RATE}% 计，越早取出损失越大。实际提前支取规则以银行约定为准。</div>`;
+}
+function filteredBanks(){
+  const f=Store.load().filter;
+  let list=Store.load().banks.filter(b=>rateOf(b)!=null);
+  if(f!=='全部')list=list.filter(b=>b.t===f);
+  return list.sort((a,b)=>interestOf(b)-interestOf(a));
+}
+function renderBankList(){
+  const list=filteredBanks();
+  $('rankHint').textContent=curTerm().label+' · '+(curType()==='cd'?'大额存单':'普通定存')+'按利息排序';
+  if(!list.length){$('bankList').innerHTML='<div class="empty">当前条件无匹配银行，试试切换类型或筛选</div>';return}
+  const max=Math.max(...list.map(b=>interestOf(b)||0));
+  $('bankList').innerHTML=list.map((b,i)=>{
+    const r=rateOf(b),ei=interestOf(b);
+    const fav=Store.isFav(b.id);
+    return `<div class="bank">
+      <div class="rank ${i===0?'top':''}">${i===0?'★':i+1}</div>
+      <div class="logo" style="background:${b.c}">${shortName(b.n).slice(0,2)}</div>
+      <div class="binfo">
+        <div class="nm">${b.n}<span class="tagx">${b.t}</span></div>
+        <div class="sb">${curType()==='cd'?'大额存单':'整存整取'} · 到期本息 ${fmt(curAmount()+ei)} 元</div>
+      </div>
+      <div class="brate" data-edit="${b.id}">
+        <div class="rv">${money(r)}<small>%</small></div>
+        <div class="ei">+${fmt(ei)} 元</div>
+      </div>
+      <button class="star ${fav?'on':''}" data-fav="${b.id}">${fav?'★':'☆'}</button>
+    </div>`;
+  }).join('');
+  $('bankList').querySelectorAll('[data-fav]').forEach(el=>el.onclick=()=>{
+    const on=Store.toggleFav(el.dataset.fav);toast(on?'已加入对比':'已移出对比');renderAll();
+  });
+  $('bankList').querySelectorAll('[data-edit]').forEach(el=>el.onclick=()=>openEdit(el.dataset.edit,curType()));
+}
+function renderHero(){
+  const list=filteredBanks();
+  if(!list.length){$('heroBig').textContent='暂无可比数据';$('heroInterest').textContent='0.00';$('heroDesc').textContent='调整金额或存款类型试试';$('heroRank').textContent='--';return}
+  const top=list[0],ei=interestOf(top),r=rateOf(top);
+  $('heroRank').textContent='推荐 · '+top.n+' '+curTerm().label;
+  $('heroBig').textContent=money(r)+'% 年利率';
+  $('heroDesc').textContent=top.n+'（'+top.t+'银行）当前条件到期利息最高';
+  $('heroInterest').textContent=fmt(ei);
+}
+function renderFilters(){
+  const types=['全部','国有','股份','本地','民营'];
+  $('bankFilter').innerHTML=types.map(t=>`<button class="${t===Store.load().filter?'on':''}" data-f="${t}">${t==='全部'?'全部银行':t+'银行'}</button>`).join('');
+  $('bankFilter').querySelectorAll('button').forEach(b=>b.onclick=()=>{Store.set('filter',b.dataset.f);renderAll()});
+}
+
+/* ============ 渲染：理财 ============ */
+function renderProducts(){
+  const risks=['全部','R1','R2','R3','R4'];
+  $('riskFilter').innerHTML=risks.map(r=>`<button class="${r===Store.load().risk?'on':''}" data-r="${r}">${r==='全部'?'全部':r}</button>`).join('');
+  $('riskFilter').querySelectorAll('button').forEach(b=>b.onclick=()=>{Store.set('risk',b.dataset.r);renderProducts()});
+  let list=SEED_PRODUCTS;
+  if(Store.load().risk!=='全部')list=list.filter(p=>'R'+p.risk===Store.load().risk);
+  $('prodList').innerHTML=list.map(p=>`
+    <div class="prod">
+      <div class="p1">
+        <div><div class="pn">${p.n}</div><div class="pb">${p.b}</div></div>
+        <div class="py"><b>${p.y}</b><span>业绩比较基准</span></div>
+      </div>
+      <div class="pmeta">
+        <span class="rtag r${p.risk}">R${p.risk}</span>
+        <span>${p.term}</span><span>${p.min}起</span><span>${p.type}</span>
+      </div>
+    </div>`).join('');
+}
+
+/* ============ 渲染：政策/对比 ============ */
+function renderPolicy(){
+  $('faqList').innerHTML=FAQS.map((f,i)=>`<div class="faq"><div class="q"><i>${i+1}.</i>${f.q}</div><div class="a">${f.a}</div></div>`).join('');
+  const fav=Store.load().fav.map(id=>Store.bank(id)).filter(Boolean);
+  const t=curTerm().k,type=curType();
+  const rows=fav.map(b=>({b,r:type==='cd'?(b.cd&&b.cd[t]):b.r[t]})).filter(x=>x.r!=null).sort((a,b)=>b.r-a.r);
+  $('sumN').textContent=rows.length;
+  if(!rows.length){$('sumTop').textContent='--';$('sumGap').textContent='--';$('cmpBox').innerHTML='<div class="empty">在「存款」页点星标收藏银行，即可在此对比</div>';return}
+  const rs=rows.map(x=>x.r),top=Math.max(...rs),lo=Math.min(...rs);
+  $('sumTop').textContent=money(top);
+  $('sumGap').textContent=money(top-lo);
+  $('cmpBox').innerHTML=rows.map(x=>`
+    <div class="row">
+      <div class="nm">${x.b.n}</div>
+      <div class="bar"><i style="width:${(x.r/Math.max(top,0.01)*100).toFixed(0)}%"></i></div>
+      <div class="vl">${money(x.r)}%</div>
+    </div>`).join('');
+}
+function renderFavBox(){
+  const fav=Store.load().fav.map(id=>Store.bank(id)).filter(Boolean);
+  $('favCount').textContent=fav.length+' 家';
+  if(!fav.length){$('favBox').innerHTML='<div class="empty">还没有收藏，点上方银行右侧的 ☆ 收藏</div>';return}
+  const t=curTerm().k,type=curType();
+  $('favBox').innerHTML=fav.map(b=>{
+    const r=type==='cd'?(b.cd&&b.cd[t]):b.r[t];
+    return `<div class="rec" style="display:flex;justify-content:space-between;font-size:12px;padding:8px 0;border-bottom:1px solid var(--line)">
+      <span>${b.n}</span><span style="font-weight:600;color:var(--brand)">${r!=null?money(r)+'%':'--'}</span></div>`;
+  }).join('')+'<button class="btn ghost" id="goPolicy">去「政策」页看对比图 →</button>';
+  $('goPolicy').onclick=()=>document.querySelector('.tabbar button[data-tab="policy"]').click();
+}
+
+/* ============ 校准设置 ============ */
+function renderCalib(){
+  $('calibList').innerHTML=Store.load().banks.map(b=>`
+    <div class="citem">
+      <label title="${b.n}">${shortName(b.n)}</label>
+      <button class="mini" data-cal="${b.id}" style="color:var(--ink);border-color:var(--line);background:#fff">校准各期限利率 →</button>
+    </div>`).join('');
+  $('calibList').querySelectorAll('[data-cal]').forEach(el=>el.onclick=()=>openEdit(el.dataset.cal,'both'));
+}
+function openEdit(id,type){
+  const b=Store.bank(id);if(!b)return;
+  S.editId=id;S.editType=type;
+  $('editTitle').textContent=b.n+' · 利率校准';
+  const termsHtml=TERMS.map(t=>`
+    <div class="citem"><label>${t.label}</label>
+      <input type="number" step="0.01" min="0" data-t="${t.k}" placeholder="${b.r[t.k]}">
+      <span class="u">%</span></div>`).join('');
+  const cdHtml=(b.cd||{})['3m']!=null?`<div class="card-t" style="margin-top:16px">大额存单（20万起）</div>`+TERMS.map(t=>`
+    <div class="citem"><label>${t.label}</label>
+      <input type="number" step="0.01" min="0" data-cd="${t.k}" placeholder="${b.cd[t.k]}">
+      <span class="u">%</span></div>`).join(''):'';
+  $('editBody').innerHTML=`<div class="icband"><b>参考值</b> 为占位提示，留空即可保留原值</div>
+    <div class="card-t">普通定存</div>${termsHtml}${cdHtml}
+    <button class="btn" id="editSave">保存 ${b.n}</button>`;
+  $('editSave').onclick=()=>{
+    let n=0;
+    $('editBody').querySelectorAll('[data-t]').forEach(inp=>{
+      const v=parseFloat(inp.value);if(!isNaN(v)&&v>=0){Store.setRate(id,'normal',inp.dataset.t,v);n++}
+    });
+    $('editBody').querySelectorAll('[data-cd]').forEach(inp=>{
+      const v=parseFloat(inp.value);if(!isNaN(v)&&v>=0){Store.setRate(id,'cd',inp.dataset.cd,v);n++}
+    });
+    closeSheet();toast(n?('已更新 '+n+' 项利率'):'未填写修改值');renderAll();renderCalib();
+  };
+  openSheet('editSheet');
+}
+
+/* ============ 弹层与全局 ============ */
+function openSheet(id){$('sheetMask').classList.add('on');$(id).classList.add('on')}
+function closeSheet(){$('sheetMask').classList.remove('on');document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on'))}
+function renderAll(){renderParams();renderHero();renderFilters();renderBankList();renderFavBox();renderPolicy()}
+function renderMeta(){
+  const t=Store.load().updated;
+  $('updateTime').textContent='参考值 '+SEEK_DATE+' · 本机校准 '+new Date(t).toLocaleDateString('zh-CN');
+  $('srcPill').textContent='参考数据';
+}
+
+$('fAmount').addEventListener('input',e=>{
+  Store.set('amount',Number(e.target.value)||0);
+  if(curAmount()<200000&&Store.load().type==='cd')Store.set('type','normal');
+  renderParams();renderHero();renderBankList();renderFavBox();
+});
+$('fMonths').addEventListener('input',renderEarly);
+$('setBtn').onclick=()=>{renderCalib();openSheet('setSheet')};
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheet);
+$('sheetMask').onclick=closeSheet;
+document.querySelectorAll('.tabbar button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabbar button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('main section').forEach(s=>s.classList.toggle('active',s.id==='tab-'+b.dataset.tab));
+  if(b.dataset.tab==='policy')renderPolicy();
+  window.scrollTo(0,0);
+});
+$('saveCalib').onclick=()=>{Store.save();closeSheet();toast('设置已保存');renderMeta()};
+$('resetCalib').onclick=()=>{
+  if(confirm('确定把所有银行利率恢复为参考值？你的校准将被清除。')){
+    Store.reset();renderAll();renderCalib();toast('已恢复参考值');
+  }
+};
+$('exportBtn').onclick=()=>{
+  const txt=JSON.stringify(Store.load());
+  const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy');toast('数据已复制到剪贴板')}catch(e){toast('复制失败，请手动选择')}
+  document.body.removeChild(ta);
+};
+$('importBtn').onclick=()=>{$('importWrap').style.display='block'};
+$('doImport').onclick=()=>{
+  try{
+    const d=JSON.parse($('importText').value);
+    if(!d.banks)throw 0;
+    Store._d=Object.assign(Store.fresh(),d);Store.save();
+    closeSheet();renderMeta();renderAll();toast('数据已导入');
+  }catch(e){toast('导入失败：格式不正确')}
+};
+
+renderMeta();renderAll();renderProducts();
+
+/* ============ PWA ============ */
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
