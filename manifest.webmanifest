@@ -1,0 +1,14 @@
+{
+  "name": "存款利率助手",
+  "short_name": "利率助手",
+  "description": "对比各银行存款/理财利率，手动校准，快速决策",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F4F6F8",
+  "theme_color": "#123A63",
+  "lang": "zh-CN",
+  "icons": [
+    {"src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}
