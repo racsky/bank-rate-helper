@@ -491,7 +491,7 @@ const Store={
 };
 
 /* ============ 状态与工具 ============ */
-const S={editId:null,editType:'normal'};
+const S={editId:null,editType:'normal',editFrom:null};
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),1800)}
 function fmt(n){return Number(n||0).toLocaleString('zh-CN',{maximumFractionDigits:0})}
 function money(n){return Number(n||0).toFixed(2)}
@@ -673,9 +673,9 @@ function renderCalib(){
     </div>`).join('');
   $('calibList').querySelectorAll('[data-cal]').forEach(el=>el.onclick=()=>openEdit(el.dataset.cal,'both'));
 }
-function openEdit(id,type){
+function openEdit(id,type,from){
   const b=Store.bank(id);if(!b)return;
-  S.editId=id;S.editType=type;
+  S.editId=id;S.editType=type;S.editFrom=from||null;
   $('editTitle').textContent=b.n+' · 利率校准';
   const termsHtml=TERMS.map(t=>`
     <div class="citem"><label>${t.label}</label>
@@ -696,7 +696,18 @@ function openEdit(id,type){
     $('editBody').querySelectorAll('[data-cd]').forEach(inp=>{
       const v=parseFloat(inp.value);if(!isNaN(v)&&v>=0){Store.setRate(id,'cd',inp.dataset.cd,v);n++}
     });
-    closeSheet();toast(n?('已更新 '+n+' 项利率'):'未填写修改值');renderAll();renderCalib();
+    const from=S.editFrom;
+    renderAll();renderCalib();
+    if(from==='history'){
+      // 从历史页进入：保存后返回历史页，刷新其数据
+      $('editSheet').classList.remove('on');
+      openHistory(id,type,HS.term,true);
+      $('histSheet').classList.add('on');
+      S.editFrom=null;
+    }else{
+      closeSheet();
+    }
+    toast(n?('已更新 '+n+' 项利率'):'未填写修改值');
   };
   openSheet('editSheet');
 }
@@ -825,12 +836,23 @@ function renderHistoryBody(){
   $('histBody').innerHTML=html;
   $('histBody').querySelectorAll('[data-term]').forEach(el=>el.onclick=()=>{HS.term=el.dataset.term;renderHistoryBody()});
   $('histBody').querySelectorAll('[data-range]').forEach(el=>el.onclick=()=>{HS.range=Number(el.dataset.range);renderHistoryBody()});
-  $('histCalib').onclick=()=>{closeSheet();setTimeout(()=>openEdit(HS.id,HS.type),120)};
+  $('histCalib').onclick=()=>{$('histSheet').classList.remove('on');openEdit(HS.id,HS.type,'history')};
 }
 
 /* ============ 弹层与全局 ============ */
 function openSheet(id){$('sheetMask').classList.add('on');$(id).classList.add('on')}
-function closeSheet(){$('sheetMask').classList.remove('on');document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on'))}
+function closeSheet(){$('sheetMask').classList.remove('on');document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on'));S.editFrom=null}
+// 编辑页关闭：若从历史页进入，返回历史页；否则正常关闭
+function dismissSheet(){
+  if($('editSheet').classList.contains('on')&&S.editFrom==='history'){
+    $('editSheet').classList.remove('on');
+    openHistory(S.editId,S.editType,HS.term,true);
+    $('histSheet').classList.add('on');
+    S.editFrom=null;
+    return;
+  }
+  closeSheet();
+}
 function renderAll(){renderParams();renderHero();renderFilters();renderBankList();renderFavBox();renderPolicy()}
 function renderMeta(){
   const d=Store.load(),t=d.updated;
@@ -846,8 +868,8 @@ $('fAmount').addEventListener('input',e=>{
 });
 $('fMonths').addEventListener('input',renderEarly);
 $('setBtn').onclick=()=>{renderCalib();openSheet('setSheet')};
-document.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheet);
-$('sheetMask').onclick=closeSheet;
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=dismissSheet);
+$('sheetMask').onclick=dismissSheet;
 document.querySelectorAll('.tabbar button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.tabbar button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('main section').forEach(s=>s.classList.toggle('active',s.id==='tab-'+b.dataset.tab));
