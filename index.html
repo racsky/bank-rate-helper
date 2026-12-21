@@ -329,6 +329,20 @@ const SEEK_DATE='2026-12';
 // 老用户打开时会自动用新种子重建数据，并套回其手动校准，校准不丢失。
 const SEED_V=2;
 
+// 真实调息历史：国有大行挂牌利率（工/农/中/建/交，来源各行官网公告 + 央视/人民网报道）
+// 每个节点为「调整后」的各期限年利率(%)。2022-01 为市场化调整前基准。
+const RATE_HISTORY=[
+  {d:'2022-01-01',r:{'3m':1.35,'6m':1.55,'1y':1.75,'2y':2.25,'3y':2.75,'5y':2.75},note:'调整前基准'},
+  {d:'2022-09-15',r:{'3m':1.25,'6m':1.45,'1y':1.65,'2y':2.15,'3y':2.60,'5y':2.65},note:'第1次下调'},
+  {d:'2023-06-08',r:{'3m':1.25,'6m':1.45,'1y':1.65,'2y':2.05,'3y':2.45,'5y':2.50},note:'第2次下调'},
+  {d:'2023-09-01',r:{'3m':1.25,'6m':1.45,'1y':1.55,'2y':1.85,'3y':2.20,'5y':2.25},note:'第3次下调'},
+  {d:'2023-12-22',r:{'3m':1.15,'6m':1.35,'1y':1.45,'2y':1.65,'3y':1.95,'5y':2.00},note:'第4次下调'},
+  {d:'2024-07-25',r:{'3m':1.05,'6m':1.25,'1y':1.35,'2y':1.45,'3y':1.75,'5y':1.80},note:'第5次下调'},
+  {d:'2024-10-18',r:{'3m':0.80,'6m':1.00,'1y':1.10,'2y':1.20,'3y':1.50,'5y':1.55},note:'第6次下调'},
+  {d:'2025-05-20',r:{'3m':0.65,'6m':0.85,'1y':0.95,'2y':1.05,'3y':1.25,'5y':1.30},note:'第7次下调'}
+];
+const HIST_SOURCE='来源：各行官网公告、央视新闻、人民网公开报道整理';
+
 // 参考种子数据：国有大行 / 股份行 / 陕西本地行 / 民营银行
 const SEED_BANKS=[
   {id:'icbc',n:'工商银行',t:'国有',c:'#D0021B',r:{'3m':0.65,'6m':0.85,'1y':0.95,'2y':1.05,'3y':1.25,'5y':1.30},cd:{'3m':0.80,'6m':1.00,'1y':1.15,'2y':1.25,'3y':1.40,'5y':1.45}},
@@ -542,15 +556,18 @@ function filteredBanks(){
   if(f!=='全部')list=list.filter(b=>b.t===f);
   return list.sort((a,b)=>interestOf(b)-interestOf(a));
 }
-// 自首次记录以来的变化方向
+// 相对历史起点的累计变化方向（基于历史曲线）
 function trendOf(id,type,term){
-  const h=Store.historyOf(id,type,term);
-  if(!h.length)return null;
-  const cur=(Store.bank(id)[type==='cd'?'cd':'r']||{})[term];
+  const b=Store.bank(id);
+  const cur=(b[type==='cd'?'cd':'r']||{})[term];
   if(cur==null)return null;
-  const diff=Number((cur-h[0].r).toFixed(2));
+  const series=historySeries(b,type,term);
+  if(series.length<2)return null;
+  const first=series[0];
+  const diff=Number((cur-first.r).toFixed(2));
+  const since=first.d.slice(0,4);
   if(Math.abs(diff)<0.005)return {cls:'flat',arrow:'→',text:'持平'};
-  return diff>0?{cls:'up',arrow:'↑',text:'上调'+money(diff)}:{cls:'down',arrow:'↓',text:'下调'+money(Math.abs(diff))};
+  return diff>0?{cls:'up',arrow:'↑',text:'较'+since+'涨'+money(diff)}:{cls:'down',arrow:'↓',text:'较'+since+'降'+money(Math.abs(diff))};
 }
 function renderBankList(){
   const list=filteredBanks();
@@ -560,7 +577,7 @@ function renderBankList(){
   $('bankList').innerHTML=list.map((b,i)=>{
     const r=rateOf(b),ei=interestOf(b);
     const fav=Store.isFav(b.id);
-    const tr=trendOf(b.id,curType(),curTerm().k);
+    const tr=(b.t==='国有')?trendOf(b.id,curType(),curTerm().k):null;
     const trendHtml=tr?`<div class="trend ${tr.cls}">${tr.arrow} ${tr.text}</div>`:'<div class="trend flat">点看历史</div>';
     return `<div class="bank">
       <div class="rank ${i===0?'top':''}">${i===0?'★':i+1}</div>
@@ -684,81 +701,131 @@ function openEdit(id,type){
   openSheet('editSheet');
 }
 
-/* ============ 利率历史 ============ */
-function openHistory(id,type,term){
+/* ============ 利率历史（单银行时间轴） ============ */
+const HS={id:null,type:'normal',term:'1y',range:10};
+
+// 构造某银行某期限的历史时间序列：国有大行用真实调息节点，其他行按利差平移近似
+function historySeries(bank,type,term){
+  const tbl=type==='cd'?'cd':'r';
+  const cur=(bank[tbl]||{})[term];
+  // 国有大行真实基准（工行节点）在该期限的当前值
+  const icbc=SEED_BANKS.find(s=>s.id==='icbc');
+  const baseCur=(icbc&&icbc[type==='cd'?'cd':'r'])[term];
+  const isState=bank.t==='国有'&&bank.id!=='psbc';
+  // 平移偏移：本行当前值 - 基准当前值（让历史曲线末端贴合本行当前值）
+  const off=isState?0:Number((cur-baseCur).toFixed(2));
+  let series=RATE_HISTORY.map(n=>({
+    d:n.d, r:Number(((n.r[term]||0)+off).toFixed(2)), note:n.note, real:isState
+  }));
+  // 叠加用户校准记录（真实录入，按日期）
+  const cal=Store.historyOf(bank.id,type,term);
+  cal.forEach(h=>{
+    const i=series.findIndex(s=>s.d===h.d);
+    if(i>=0){series[i].r=h.r;series[i].cal=true}
+    else series.push({d:h.d,r:h.r,note:'我的校准',real:true,cal:true});
+  });
+  return series.sort((a,b)=>a.d<b.d?-1:1);
+}
+
+function drawHistoryChart(series){
+  if(!series.length)return '<div class="empty">无数据</div>';
+  const pts=series.map(x=>x.r);
+  let min=Math.min(...pts),max=Math.max(...pts);
+  if(max-min<0.1){min-=0.05;max+=0.05}else{min-=0.05;max+=0.05}
+  const W=340,H=140,pad=18;
+  const xy=series.map((x,i)=>[
+    pad+(series.length===1?(W-2*pad)/2:i*(W-2*pad)/(series.length-1)),
+    H-pad-(x.r-min)/(max-min)*(H-2*pad)
+  ]);
+  const line=xy.map((p,i)=>`${i?'L':'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+  const area=line+` L${xy[xy.length-1][0].toFixed(1)},${H-pad} L${xy[0][0].toFixed(1)},${H-pad} Z`;
+  const dots=xy.map((p,i)=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${series[i].cal?4:3}" fill="${series[i].cal?'#F0A93B':'#185FA5'}"/><text x="${p[0].toFixed(1)}" y="${(p[1]-9).toFixed(1)}" font-size="9" fill="#6B7684" text-anchor="middle">${money(series[i].r)}</text>`).join('');
+  const grid=[0,1,2].map(i=>{const y=pad+i*(H-2*pad)/2,v=(max-(max-min)*i/2).toFixed(2);return `<line x1="${pad}" y1="${y}" x2="${W-pad}" y2="${y}" stroke="#E6EAF0"/><text x="${W-pad+2}" y="${y+3}" font-size="9" fill="#9AA4B0">${v}</text>`}).join('');
+  const first=xy[0],last=xy[xy.length-1];
+  return `<svg class="hchart" viewBox="0 0 360 140" preserveAspectRatio="none">
+    ${grid}
+    <path d="${area}" fill="#185FA5" opacity="0.08"/>
+    <path d="${line}" fill="none" stroke="#185FA5" stroke-width="2" stroke-linejoin="round"/>
+    ${dots}
+    <text x="${first[0].toFixed(1)}" y="134" font-size="9" fill="#9AA4B0">${series[0].d.slice(0,7)}</text>
+    <text x="${last[0].toFixed(1)}" y="134" font-size="9" fill="#9AA4B0" text-anchor="end">${series[series.length-1].d.slice(0,7)}</text>
+  </svg>`;
+}
+
+function openHistory(id,type,term,keepOpen){
   const b=Store.bank(id);if(!b)return;
-  const tname=TERMS.find(x=>x.k===term).label;
+  HS.id=id;HS.type=type;HS.term=term;
   const tlabel=type==='cd'?'大额存单':'普通定存';
   const cur=(b[type==='cd'?'cd':'r']||{})[term];
-  const seed=SEED_BANKS.find(s=>s.id===id);
-  const seedVal=(seed&&seed[type==='cd'?'cd':'r'])[term];
-  const hist=Store.historyOf(id,type,term);
-  $('histTitle').textContent=b.n+' · '+tname+'利率';
+  $('histTitle').textContent=b.n+' · 利率历史';
   $('histSub').textContent=tlabel+' · 当前 '+money(cur)+'%';
+  renderHistoryBody();
+  if(!keepOpen)openSheet('histSheet');
+}
+
+function renderHistoryBody(){
+  const b=Store.bank(HS.id);if(!b)return;
+  const type=HS.type,term=HS.term;
+  const tname=TERMS.find(x=>x.k===term).label;
   let html='';
 
+  // 期限切换
+  html+=`<div class="seg sm" style="margin-bottom:10px">${TERMS.map(t=>`<button data-term="${t.k}" class="${t.k===term?'on':''}">${t.label}</button>`).join('')}</div>`;
+  html+=`<div class="seg sm" style="margin-bottom:12px">${[3,5,10].map(y=>`<button data-range="${y}" class="${y===HS.range?'on':''}">近${y}年</button>`).join('')}</div>`;
+
+  // 时间过滤
+  const now=new Date();
+  const cutoff=new Date(now.getFullYear()-HS.range,now.getMonth(),now.getDate());
+  const cut=cutoff.toISOString().slice(0,10);
+  const all=historySeries(b,type,term);
+  const series=all.filter(x=>x.d>=cut);
+
   // 来源徽章
-  html+=hist.length
-    ?`<div class="src-badge real">以下为你校准时自动记录的历史（共 ${hist.length} 条），真实反映你录入过的利率变化。</div>`
-    :`<div class="src-badge">暂无历史记录。下方「参考基线」是当前种子值，非历史。你每次校准后会自动记一条，就能看到涨跌走势。</div>`;
+  const isState=b.t==='国有'&&b.id!=='psbc';
+  html+=isState
+    ?`<div class="src-badge real">${b.n}为国有大行，下方为公开调息公告的真实挂牌利率历史。${HIST_SOURCE}</div>`
+    :`<div class="src-badge">${b.n}无逐次公开调息记录，下方曲线按国有大行历史 + 本行当前利差平移估算，仅供参考；橙色点为你手动校准的真实记录。${HIST_SOURCE}</div>`;
 
-  // 当前 vs 基线
-  const diff=Number((cur-seedVal).toFixed(2));
-  const dcls=diff>0.005?'dt-up':diff<-0.005?'dt-down':'dt-flat';
-  const dtxt=Math.abs(diff)<0.005?'与参考基线一致':(diff>0?'高于基线 +':'低于基线 ')+money(Math.abs(diff))+' 个百分点';
-  html+=`<div class="kv"><span>当前利率</span><b>${money(cur)}%</b></div>
-    <div class="kv"><span>参考基线（种子）</span><b>${money(seedVal)}%</b></div>
-    <div class="kv"><span>相对基线</span><b class="${dcls}">${dtxt}</b></div>`;
-
-  // 走势折线图（有历史才画）
-  if(hist.length>=2){
-    const pts=hist.map(x=>x.r),min=Math.min(...pts)-0.05,max=Math.max(...pts)+0.05;
-    const W=340,H=130,pad=16;
-    const xy=hist.map((x,i)=>[
-      pad+(hist.length===1?(W-2*pad)/2:i*(W-2*pad)/(hist.length-1)),
-      H-pad-(x.r-min)/(max-min||1)*(H-2*pad)
-    ]);
-    const line=xy.map((p,i)=>`${i?'L':'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-    const dots=xy.map((p,i)=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" fill="#185FA5"/><text x="${p[0].toFixed(1)}" y="${(p[1]-8).toFixed(1)}" font-size="9" fill="#6B7684" text-anchor="middle">${money(hist[i].r)}</text>`).join('');
-    const first=xy[0],last=xy[xy.length-1];
-    html+=`<div class="card-t" style="margin-top:16px">利率走势 <span class="hint">${hist.length} 次记录</span></div>
-      <svg class="hchart" viewBox="0 0 360 130" preserveAspectRatio="none">
-        <line x1="${pad}" y1="${H-pad}" x2="${W-pad}" y2="${H-pad}" stroke="#E6EAF0"/>
-        <path d="${line}" fill="none" stroke="#185FA5" stroke-width="2" stroke-linejoin="round"/>
-        ${dots}
-        <text x="${first[0].toFixed(1)}" y="126" font-size="9" fill="#9AA4B0">${hist[0].d.slice(5)}</text>
-        <text x="${last[0].toFixed(1)}" y="126" font-size="9" fill="#9AA4B0" text-anchor="end">${hist[hist.length-1].d.slice(5)}</text>
-      </svg>`;
+  // 起止变化
+  if(series.length>=2){
+    const firstV=series[0].r,lastV=series[series.length-1].r;
+    const diff=Number((lastV-firstV).toFixed(2));
+    const cls=diff>0.005?'dt-up':diff<-0.005?'dt-down':'dt-flat';
+    const dir=diff<0?'累计下调':'累计上调';
+    html+=`<div class="sum" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:12px">
+      <div><b>${money(firstV)}%</b><span>${series[0].d.slice(0,7)}</span></div>
+      <div><b>${money(lastV)}%</b><span>${series[series.length-1].d.slice(0,7)}</span></div>
+      <div><b class="${cls}">${Math.abs(diff)<0.005?'持平':(diff>0?'+':'-')+money(Math.abs(diff))}</b><span>${Math.abs(diff)<0.005?'无变化':dir+' 百分点'}</span></div>
+    </div>`;
   }
 
+  // 折线图
+  html+=`<div class="card-t" style="margin-top:4px">${tname}利率走势 <span class="hint">${HS.range}年 · ${series.length}个节点</span></div>`;
+  html+=series.length?drawHistoryChart(series):'<div class="empty">该时间范围内无数据</div>';
+  html+=`<div class="legend" style="display:flex;gap:14px;font-size:10px;color:var(--sub);margin-top:8px;align-items:center">
+    <span style="display:flex;align-items:center;gap:5px"><i style="width:8px;height:8px;border-radius:50%;background:#185FA5;display:inline-block"></i>公开调息节点</span>
+    <span style="display:flex;align-items:center;gap:5px"><i style="width:8px;height:8px;border-radius:50%;background:#F0A93B;display:inline-block"></i>我的校准</span>
+  </div>`;
+
   // 明细
-  if(hist.length){
-    let htmlRows='';
-    hist.slice().reverse().forEach((x,i,arr)=>{
+  if(series.length){
+    let rows='';
+    series.slice().reverse().forEach((x,i,arr)=>{
       const prev=arr[i+1];
       const dv=prev?Number((x.r-prev.r).toFixed(2)):0;
       const cls=!prev?'dt-flat':dv>0.005?'dt-up':dv<-0.005?'dt-down':'dt-flat';
       const sign=!prev?'':dv>0.005?'↑+':dv<-0.005?'↓':'→ ';
-      htmlRows+=`<div class="hrow"><div><span class="d">${x.d}</span><span class="tagx">${x.src==='calib'?'手动校准':'录入'}</span></div>
-        <div class="p">${money(x.r)}% <small class="${cls}">${sign}${prev?money(Math.abs(dv)):'首次'}</small></div></div>`;
+      rows+=`<div class="hrow"><div><span class="d">${x.d}</span><span class="tagx">${x.cal?'我的校准':x.note||'调息'}</span></div>
+        <div class="p">${money(x.r)}% <small class="${cls}">${sign}${prev?money(Math.abs(dv)):'起点'}</small></div></div>`;
     });
-    html+=`<div class="card-t" style="margin-top:16px">变更明细 <span class="hint">↑上调 ↓下调 单位:百分点</span></div>${htmlRows}`;
-  }
-
-  // 同类横向对比
-  const peers=Store.load().banks.filter(x=>x.t===b.t&&(x[type==='cd'?'cd':'r']||{})[term]!=null)
-    .map(x=>({n:x.n,r:x[type==='cd'?'cd':'r'][term],me:x.id===id}))
-    .sort((a,b)=>b.r-a.r);
-  if(peers.length){
-    const maxR=Math.max(...peers.map(x=>x.r));
-    html+=`<div class="card-t" style="margin-top:16px">同类银行对比 <span class="hint">${b.t}银行 · ${tname}</span></div>`;
-    html+=peers.map(p=>`<div class="peer"><span class="nm">${p.n}</span><span class="bar"><i class="${p.me?'me':''}" style="width:${(p.r/maxR*100).toFixed(0)}%"></i></span><span class="vl">${money(p.r)}%</span></div>`).join('');
+    html+=`<div class="card-t" style="margin-top:16px">调息明细 <span class="hint">↑上调 ↓下调 单位:百分点</span></div>${rows}`;
   }
 
   html+=`<button class="btn" id="histCalib">校准 ${b.n} 利率（自动记入历史）</button>`;
   $('histBody').innerHTML=html;
-  $('histCalib').onclick=()=>{closeSheet();setTimeout(()=>openEdit(id,type),120)};
-  openSheet('histSheet');
+  $('histBody').querySelectorAll('[data-term]').forEach(el=>el.onclick=()=>{HS.term=el.dataset.term;renderHistoryBody()});
+  $('histBody').querySelectorAll('[data-range]').forEach(el=>el.onclick=()=>{HS.range=Number(el.dataset.range);renderHistoryBody()});
+  $('histCalib').onclick=()=>{closeSheet();setTimeout(()=>openEdit(HS.id,HS.type),120)};
 }
 
 /* ============ 弹层与全局 ============ */
