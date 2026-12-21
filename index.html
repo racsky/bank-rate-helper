@@ -128,6 +128,27 @@ input.amt{padding-right:34px;font-size:16px;font-weight:600}
 .compare .bar{flex:1;height:16px;background:#EEF2F6;border-radius:5px;overflow:hidden}
 .compare .bar i{display:block;height:100%;background:linear-gradient(90deg,#2E7BC0,#185FA5);border-radius:5px}
 .compare .row .vl{font-size:11px;font-weight:600;width:46px;text-align:right;flex:none}
+/* 历史与涨跌 */
+.brate .trend{font-size:9px;margin-top:2px;font-weight:600}
+.brate .trend.up{color:var(--up)}.brate .trend.down{color:var(--down)}.brate .trend.flat{color:var(--sub)}
+.brate{cursor:pointer;border-radius:8px;padding:4px 6px;margin:-4px -6px}
+.brate:active{background:#F5F8FB}
+.src-badge{font-size:10px;border-radius:6px;padding:6px 9px;background:#FFF6E5;color:#9A6600;line-height:1.5;margin-bottom:12px}
+.src-badge.real{background:var(--down-bg);color:var(--down)}
+.hchart{width:100%;display:block}
+.hrow{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:12px}
+.hrow:last-child{border-bottom:0}
+.hrow .d{font-weight:600}
+.hrow .tagx{font-size:9px;color:var(--sub);border:1px solid var(--line);border-radius:5px;padding:1px 5px;margin-left:6px}
+.hrow .p{text-align:right}
+.hrow .p small{font-size:10px;margin-left:5px}
+.dt-up{color:var(--up)!important}.dt-down{color:var(--down)!important}.dt-flat{color:var(--sub)!important}
+.peer{display:flex;align-items:center;gap:8px;margin-bottom:9px;font-size:11px}
+.peer .nm{width:66px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.peer .bar{flex:1;height:14px;background:#EEF2F6;border-radius:4px;overflow:hidden}
+.peer .bar i{display:block;height:100%;background:#B5D4F4;border-radius:4px}
+.peer .bar i.me{background:var(--brand)}
+.peer .vl{width:48px;text-align:right;flex:none;font-weight:600}
 </style>
 </head>
 <body>
@@ -145,7 +166,7 @@ input.amt{padding-right:34px;font-size:16px;font-weight:600}
   </div>
 </header>
 
-<div class="warnbox" style="margin:12px 14px 0">利率为整理参考值，非实时、以银行官方最新挂牌为准。到店办理前请用「数据设置」校准，避免过时信息影响决策。</div>
+<div class="warnbox" style="margin:12px 14px 0">利率为整理参考值，非实时、以银行官方最新挂牌为准。点银行利率可看历史与涨跌；校准后自动记录，用于后续判断走势。</div>
 
 <main>
 <section id="tab-deposit" class="active">
@@ -283,6 +304,14 @@ input.amt{padding-right:34px;font-size:16px;font-weight:600}
   </div>
   <div class="sheet-body" id="editBody"></div>
 </div>
+
+<div class="sheet" id="histSheet">
+  <div class="sheet-hd">
+    <div><b id="histTitle">利率历史</b><div class="sb" id="histSub"></div></div>
+    <button class="sheet-close" data-close>×</button>
+  </div>
+  <div class="sheet-body" id="histBody"></div>
+</div>
 </div>
 
 <script>
@@ -351,7 +380,7 @@ const $=id=>document.getElementById(id);
 /* ============ 存储层 ============ */
 const Store={
   _d:null,
-  fresh(){return {v:2,seedV:SEED_V,banks:this.buildBanks({}),overrides:{},fav:[],amount:100000,term:'1y',type:'normal',filter:'全部',risk:'全部',updated:Date.now()}},
+  fresh(){return {v:3,seedV:SEED_V,banks:this.buildBanks({}),overrides:{},rateHistory:[],fav:[],amount:100000,term:'1y',type:'normal',filter:'全部',risk:'全部',updated:Date.now()}},
   // 以当前种子为底，套回用户校准，生成最终银行数据
   buildBanks(ov){
     const list=JSON.parse(JSON.stringify(SEED_BANKS));
@@ -393,7 +422,7 @@ const Store={
         // v1 老数据：整份 banks 快照 → 提取校准 → 用新种子重建
         const ov=this.extractOverrides(d.banks);
         const n=this.fresh();
-        this._d=Object.assign(n,d,{v:2,seedV:SEED_V,overrides:ov,banks:this.buildBanks(ov)});
+        this._d=Object.assign(n,d,{v:3,seedV:SEED_V,overrides:ov,banks:this.buildBanks(ov)});
       }else{
         this._d=Object.assign(this.fresh(),d);
         // 种子版本落后：以新种子重建，套回校准，校准不丢
@@ -403,6 +432,8 @@ const Store={
         }
       }
       if(!this._d.overrides)this._d.overrides={};
+      if(!Array.isArray(this._d.rateHistory))this._d.rateHistory=[]; // v2→v3 补历史字段
+      this._d.v=3;
       if(!Array.isArray(this._d.banks)||!this._d.banks.length)this._d.banks=this.buildBanks(this._d.overrides);
     }catch(e){this._d=this.fresh()}
     return this._d;
@@ -410,6 +441,19 @@ const Store={
   migrate(o){const n=this.fresh();return Object.assign(n,o||{})},
   save(){try{localStorage.setItem(KEY,JSON.stringify(this._d))}catch(e){}},
   bank(id){return this.load().banks.find(b=>b.id===id)},
+  addHistory(id,type,term,rate,src){
+    const d=this.load();
+    if(!Array.isArray(d.rateHistory))d.rateHistory=[];
+    const today=new Date().toISOString().slice(0,10);
+    // 同一天同项只保留一条（覆盖），避免重复记录
+    const i=d.rateHistory.findIndex(h=>h.id===id&&h.tp===type&&h.tm===term&&h.d===today);
+    const rec={id,tp:type,tm:term,r:Number(rate),d:today,src:src||'calib'};
+    if(i>=0)d.rateHistory[i]=rec;else d.rateHistory.push(rec);
+    this.save();
+  },
+  historyOf(id,type,term){
+    return (this.load().rateHistory||[]).filter(h=>h.id===id&&h.tp===type&&h.tm===term).sort((a,b)=>a.d<b.d?-1:1);
+  },
   setRate(id,type,term,v){
     const d=this.load();
     const tbl=type==='cd'?'cd':'r';
@@ -418,7 +462,9 @@ const Store={
     if(!d.overrides[id][tbl])d.overrides[id][tbl]={};
     d.overrides[id][tbl][term]=Number(v);
     d.banks=this.buildBanks(d.overrides);   // 同步派生数据
-    d.updated=Date.now();this.save();
+    d.updated=Date.now();
+    this.addHistory(id,type,term,v,'calib'); // 校准即记入历史
+    this.save();
   },
   reset(){const d=this.load();d.overrides={};d.banks=this.buildBanks({});d.updated=Date.now();this.save()},
   toggleFav(id){
@@ -496,6 +542,16 @@ function filteredBanks(){
   if(f!=='全部')list=list.filter(b=>b.t===f);
   return list.sort((a,b)=>interestOf(b)-interestOf(a));
 }
+// 自首次记录以来的变化方向
+function trendOf(id,type,term){
+  const h=Store.historyOf(id,type,term);
+  if(!h.length)return null;
+  const cur=(Store.bank(id)[type==='cd'?'cd':'r']||{})[term];
+  if(cur==null)return null;
+  const diff=Number((cur-h[0].r).toFixed(2));
+  if(Math.abs(diff)<0.005)return {cls:'flat',arrow:'→',text:'持平'};
+  return diff>0?{cls:'up',arrow:'↑',text:'上调'+money(diff)}:{cls:'down',arrow:'↓',text:'下调'+money(Math.abs(diff))};
+}
 function renderBankList(){
   const list=filteredBanks();
   $('rankHint').textContent=curTerm().label+' · '+(curType()==='cd'?'大额存单':'普通定存')+'按利息排序';
@@ -504,6 +560,8 @@ function renderBankList(){
   $('bankList').innerHTML=list.map((b,i)=>{
     const r=rateOf(b),ei=interestOf(b);
     const fav=Store.isFav(b.id);
+    const tr=trendOf(b.id,curType(),curTerm().k);
+    const trendHtml=tr?`<div class="trend ${tr.cls}">${tr.arrow} ${tr.text}</div>`:'<div class="trend flat">点看历史</div>';
     return `<div class="bank">
       <div class="rank ${i===0?'top':''}">${i===0?'★':i+1}</div>
       <div class="logo" style="background:${b.c}">${shortName(b.n).slice(0,2)}</div>
@@ -511,9 +569,9 @@ function renderBankList(){
         <div class="nm">${b.n}<span class="tagx">${b.t}</span></div>
         <div class="sb">${curType()==='cd'?'大额存单':'整存整取'} · 到期本息 ${fmt(curAmount()+ei)} 元</div>
       </div>
-      <div class="brate" data-edit="${b.id}">
+      <div class="brate" data-hist="${b.id}">
         <div class="rv">${money(r)}<small>%</small></div>
-        <div class="ei">+${fmt(ei)} 元</div>
+        ${trendHtml}
       </div>
       <button class="star ${fav?'on':''}" data-fav="${b.id}">${fav?'★':'☆'}</button>
     </div>`;
@@ -521,7 +579,7 @@ function renderBankList(){
   $('bankList').querySelectorAll('[data-fav]').forEach(el=>el.onclick=()=>{
     const on=Store.toggleFav(el.dataset.fav);toast(on?'已加入对比':'已移出对比');renderAll();
   });
-  $('bankList').querySelectorAll('[data-edit]').forEach(el=>el.onclick=()=>openEdit(el.dataset.edit,curType()));
+  $('bankList').querySelectorAll('[data-hist]').forEach(el=>el.onclick=()=>openHistory(el.dataset.hist,curType(),curTerm().k));
 }
 function renderHero(){
   const list=filteredBanks();
@@ -624,6 +682,83 @@ function openEdit(id,type){
     closeSheet();toast(n?('已更新 '+n+' 项利率'):'未填写修改值');renderAll();renderCalib();
   };
   openSheet('editSheet');
+}
+
+/* ============ 利率历史 ============ */
+function openHistory(id,type,term){
+  const b=Store.bank(id);if(!b)return;
+  const tname=TERMS.find(x=>x.k===term).label;
+  const tlabel=type==='cd'?'大额存单':'普通定存';
+  const cur=(b[type==='cd'?'cd':'r']||{})[term];
+  const seed=SEED_BANKS.find(s=>s.id===id);
+  const seedVal=(seed&&seed[type==='cd'?'cd':'r'])[term];
+  const hist=Store.historyOf(id,type,term);
+  $('histTitle').textContent=b.n+' · '+tname+'利率';
+  $('histSub').textContent=tlabel+' · 当前 '+money(cur)+'%';
+  let html='';
+
+  // 来源徽章
+  html+=hist.length
+    ?`<div class="src-badge real">以下为你校准时自动记录的历史（共 ${hist.length} 条），真实反映你录入过的利率变化。</div>`
+    :`<div class="src-badge">暂无历史记录。下方「参考基线」是当前种子值，非历史。你每次校准后会自动记一条，就能看到涨跌走势。</div>`;
+
+  // 当前 vs 基线
+  const diff=Number((cur-seedVal).toFixed(2));
+  const dcls=diff>0.005?'dt-up':diff<-0.005?'dt-down':'dt-flat';
+  const dtxt=Math.abs(diff)<0.005?'与参考基线一致':(diff>0?'高于基线 +':'低于基线 ')+money(Math.abs(diff))+' 个百分点';
+  html+=`<div class="kv"><span>当前利率</span><b>${money(cur)}%</b></div>
+    <div class="kv"><span>参考基线（种子）</span><b>${money(seedVal)}%</b></div>
+    <div class="kv"><span>相对基线</span><b class="${dcls}">${dtxt}</b></div>`;
+
+  // 走势折线图（有历史才画）
+  if(hist.length>=2){
+    const pts=hist.map(x=>x.r),min=Math.min(...pts)-0.05,max=Math.max(...pts)+0.05;
+    const W=340,H=130,pad=16;
+    const xy=hist.map((x,i)=>[
+      pad+(hist.length===1?(W-2*pad)/2:i*(W-2*pad)/(hist.length-1)),
+      H-pad-(x.r-min)/(max-min||1)*(H-2*pad)
+    ]);
+    const line=xy.map((p,i)=>`${i?'L':'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+    const dots=xy.map((p,i)=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" fill="#185FA5"/><text x="${p[0].toFixed(1)}" y="${(p[1]-8).toFixed(1)}" font-size="9" fill="#6B7684" text-anchor="middle">${money(hist[i].r)}</text>`).join('');
+    const first=xy[0],last=xy[xy.length-1];
+    html+=`<div class="card-t" style="margin-top:16px">利率走势 <span class="hint">${hist.length} 次记录</span></div>
+      <svg class="hchart" viewBox="0 0 360 130" preserveAspectRatio="none">
+        <line x1="${pad}" y1="${H-pad}" x2="${W-pad}" y2="${H-pad}" stroke="#E6EAF0"/>
+        <path d="${line}" fill="none" stroke="#185FA5" stroke-width="2" stroke-linejoin="round"/>
+        ${dots}
+        <text x="${first[0].toFixed(1)}" y="126" font-size="9" fill="#9AA4B0">${hist[0].d.slice(5)}</text>
+        <text x="${last[0].toFixed(1)}" y="126" font-size="9" fill="#9AA4B0" text-anchor="end">${hist[hist.length-1].d.slice(5)}</text>
+      </svg>`;
+  }
+
+  // 明细
+  if(hist.length){
+    let htmlRows='';
+    hist.slice().reverse().forEach((x,i,arr)=>{
+      const prev=arr[i+1];
+      const dv=prev?Number((x.r-prev.r).toFixed(2)):0;
+      const cls=!prev?'dt-flat':dv>0.005?'dt-up':dv<-0.005?'dt-down':'dt-flat';
+      const sign=!prev?'':dv>0.005?'↑+':dv<-0.005?'↓':'→ ';
+      htmlRows+=`<div class="hrow"><div><span class="d">${x.d}</span><span class="tagx">${x.src==='calib'?'手动校准':'录入'}</span></div>
+        <div class="p">${money(x.r)}% <small class="${cls}">${sign}${prev?money(Math.abs(dv)):'首次'}</small></div></div>`;
+    });
+    html+=`<div class="card-t" style="margin-top:16px">变更明细 <span class="hint">↑上调 ↓下调 单位:百分点</span></div>${htmlRows}`;
+  }
+
+  // 同类横向对比
+  const peers=Store.load().banks.filter(x=>x.t===b.t&&(x[type==='cd'?'cd':'r']||{})[term]!=null)
+    .map(x=>({n:x.n,r:x[type==='cd'?'cd':'r'][term],me:x.id===id}))
+    .sort((a,b)=>b.r-a.r);
+  if(peers.length){
+    const maxR=Math.max(...peers.map(x=>x.r));
+    html+=`<div class="card-t" style="margin-top:16px">同类银行对比 <span class="hint">${b.t}银行 · ${tname}</span></div>`;
+    html+=peers.map(p=>`<div class="peer"><span class="nm">${p.n}</span><span class="bar"><i class="${p.me?'me':''}" style="width:${(p.r/maxR*100).toFixed(0)}%"></i></span><span class="vl">${money(p.r)}%</span></div>`).join('');
+  }
+
+  html+=`<button class="btn" id="histCalib">校准 ${b.n} 利率（自动记入历史）</button>`;
+  $('histBody').innerHTML=html;
+  $('histCalib').onclick=()=>{closeSheet();setTimeout(()=>openEdit(id,type),120)};
+  openSheet('histSheet');
 }
 
 /* ============ 弹层与全局 ============ */
